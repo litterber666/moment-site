@@ -19,7 +19,6 @@ textarea{min-height:90px;resize:vertical;}
 .btn-admin{background:#10b981;margin-left:8px;}
 .btn-exit{background:#f59e0b;margin-left:8px;}
 
-/*单条动态卡片*/
 .moment-card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #00000010;}
 .moment-author{font-weight:bold;color:#111;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;}
 .moment-time{font-size:12px;color:#888;margin-bottom:8px;}
@@ -28,7 +27,6 @@ textarea{min-height:90px;resize:vertical;}
 .like-btn{cursor:pointer;user-select:none;}
 .like-btn.active{color:#ef4444;}
 
-/*评论区域*/
 .comment-wrap{border-top:1px solid #eee;padding-top:10px;}
 .comment-input-row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
 .comment-input-row input{flex:1;margin:0;min-width:100px;}
@@ -64,11 +62,9 @@ textarea{min-height:90px;resize:vertical;}
 
 <script>
 const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str;return d.innerHTML;};
-// ==========在这里改你的管理员密码==========
-const ADMIN_PASSWORD = "985211";
+const ADMIN_PASSWORD = "123456";
 let isAdmin = false;
 
-// 管理员解锁弹窗
 document.getElementById('adminBtn').onclick = function(){
   const pwd = prompt("请输入管理员密码：");
   if(pwd === ADMIN_PASSWORD){
@@ -82,7 +78,6 @@ document.getElementById('adminBtn').onclick = function(){
     alert("密码错误！");
   }
 }
-// 退出管理员
 document.getElementById('exitAdminBtn').onclick = function(){
   isAdmin = false;
   document.getElementById('adminTip').style.display = 'none';
@@ -92,7 +87,6 @@ document.getElementById('exitAdminBtn').onclick = function(){
   alert("已退出管理员模式");
 }
 
-//加载全部朋友圈动态
 async function loadMoments(){
   const wrap=document.getElementById('listWrap');
   wrap.innerHTML='<div class="empty">加载中...</div>';
@@ -112,15 +106,12 @@ async function loadMoments(){
       const comRes=await fetch(`/api/comment?moment_id=${m.id}`);
       const comments=await comRes.json();
 
-      // 删除动态按钮：管理员 或者 自己
       const showDelMoment = isAdmin || (currentNick === m.nickname);
       const delMomentBtn = showDelMoment ? `<button class="btn btn-del del-moment" data-mid="${m.id}">删除</button>` : '';
 
       let commentHtml = '';
       for(const c of comments){
-        // 发评论时，如果当前是管理员，带上老师标签
         const teacherTag = isAdmin ? `<span class="tag-teacher">老师</span>` : '';
-        // 删除评论：管理员 或者 自己
         const showDelComment = isAdmin || (currentNick === c.nickname);
         const delComBtn = showDelComment ? `<button class="btn btn-del del-comment" data-cid="${c.id}" data-mid="${m.id}">删除</button>` : '';
         commentHtml += `
@@ -155,7 +146,7 @@ async function loadMoments(){
     }
     wrap.innerHTML=html;
 
-    //点赞点击
+    //点赞
     document.querySelectorAll('.like-btn').forEach(el=>{
       el.onclick=async ()=>{
         const mid=el.dataset.mid;
@@ -168,7 +159,7 @@ async function loadMoments(){
         loadMoments();
       }
     });
-    //评论发送
+    //发评论
     document.querySelectorAll('.com-submit').forEach(btn=>{
       btn.onclick=async ()=>{
         const mid=btn.dataset.mid;
@@ -184,7 +175,7 @@ async function loadMoments(){
         loadMoments();
       }
     })
-    //删除动态
+    //删除动态【修复await】
     document.querySelectorAll('.del-moment').forEach(btn=>{
       btn.onclick=async ()=>{
         if(!confirm("确定删除这条动态？下面所有评论也会一起删掉！")) return;
@@ -197,7 +188,7 @@ async function loadMoments(){
         loadMoments();
       }
     })
-    //删除评论
+    //删除评论【修复await】
     document.querySelectorAll('.del-comment').forEach(btn=>{
       btn.onclick=async ()=>{
         if(!confirm("确定删除这条评论？")) return;
@@ -233,7 +224,7 @@ document.getElementById('pubBtn').onclick=async ()=>{
   loadMoments();
 }
 
-window.onload=loadMoments;
+window.onload = loadMoments;
 </script>
 </body>
 </html>
