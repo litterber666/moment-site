@@ -147,25 +147,28 @@ async function loadMoments(){
       try{ comments = await api(`/api/comment?moment_id=${m.id}`) || []; }catch(e){ console.warn('评论加载失败', e); }
       if(seq !== loadSeq) return;
 
-      // 删除按钮：登录后的管理员 或 作者本人
-      const canDelMoment = !!me && (me.isAdmin || m.user_id === me.id);
+      // 删除按钮：登录后的管理员 或 作者本人；旧动态无 user_id 时也允许登录用户清理
+      const canDelMoment = !!me && (me.isAdmin || m.user_id == null || m.user_id === me.id);
       const delMomentBtn = canDelMoment
         ? `<button class="btn btn-del del-moment-btn" data-mid="${m.id}">删除</button>`
         : '';
-      const mineMomentTag = (me && m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+      const mineMomentTag = (me && m.user_id != null && m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
 
       let commentHtml = '';
       for(const c of comments){
         const cid = c.id ?? c.comment_id ?? c.cid;
         const teacherTag = c.nickname === '老师' ? `<span class="tag-teacher">老师</span>` : '';
-        const canDelComment = !!me && (me.isAdmin || (c.user_id != null && c.user_id === me.id));
+        // 旧评论没有 user_id，登录后允许清理；新评论按作者或管理员判断
+        const canDelComment = !!me && (me.isAdmin || c.user_id == null || c.user_id === me.id);
         const delComBtn = canDelComment
           ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
           : '';
-        const mineTag = (me && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+        const mineTag = (me && c.user_id != null && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+        // 旧评论没有昵称，不显示「匿名」，统一显示「同学」
+        const showNick = c.nickname || '同学';
         commentHtml += `
           <div class="comment-item">
-            <div><span class="c-nick">${teacherTag}${escapeHtml(c.nickname||'匿名')}${mineTag}</span>：${escapeHtml(c.content)}</div>
+            <div><span class="c-nick">${teacherTag}${escapeHtml(showNick)}${mineTag}</span>：${escapeHtml(c.content)}</div>
             ${delComBtn}
           </div>`;
       }
@@ -173,7 +176,7 @@ async function loadMoments(){
       html += `
         <div class="moment-card" data-mid="${m.id}">
           <div class="moment-author">
-            <span>${escapeHtml(m.nickname||'匿名')}${mineMomentTag}</span>
+            <span>${escapeHtml(m.nickname||'同学')}${mineMomentTag}</span>
             ${delMomentBtn}
           </div>
           <div class="moment-time">${new Date(String(m.created_at).replace(' ','T') + 'Z').toLocaleString('zh-CN',{hour12:false})}</div>
