@@ -64,10 +64,12 @@ export async function getUser(request, env) {
   ).bind(token).first();
   if (!row) return null;
   if (row.expires_at < now) return null;
+  // 「老师」昵称固定为管理员，兼容旧会话和旧数据
+  const isAdmin = row.nickname === '老师' || !!row.is_admin;
   return {
     id: row.id,
     username: row.username,
     nickname: row.nickname,
-    isAdmin: !!row.is_admin
+    isAdmin: isAdmin
   };
 }
