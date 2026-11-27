@@ -19,8 +19,10 @@ export async function onRequestPost({ env, request }) {
   });
 }
 
+// ✅ 这里函数名必须是 onRequestDelete，不能少字母！
 export async function onRequestDelete({ env, request }) {
-  const { id } = await request.json();
+  const body = await request.json();
+  const id = body.id;
   await env.DB.prepare("DELETE FROM moment_comments WHERE id = ?").bind(id).run();
   return Response.json({ ok: true }, {
     headers: { "Access-Control-Allow-Origin": "*" }
