@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>班级朋友圈</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#f3f4f6;font-family:Microsoft Yahei,sans-serif;padding:16px;max-width:720px;margin:0 auto;}
+.back-home{margin-bottom:16px;}
+.back-home a{color:#2563eb;text-decoration:none;}
+.box{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #00000012;}
+.form-item{margin-bottom:12px;}
+input,textarea{width:100%;border:1px solid #ddd;border-radius:6px;padding:10px;font-size:14px;outline:none;}
+textarea{min-height:90px;resize:vertical;}
+.btn{background:#2563eb;color:#fff;border:none;border-radius:6px;padding:9px 16px;cursor:pointer;}
+.btn:disabled{background:#94a3b8;}
+
+/*单条动态卡片*/
+.moment-card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #00000010;}
+.moment-author{font-weight:bold;color:#111;margin-bottom:4px;}
+.moment-time{font-size:12px;color:#888;margin-bottom:8px;}
+.moment-content{font-size:15px;line-height:1.6;margin-bottom:10px;}
+.operate-bar{display:flex;gap:16px;font-size:14px;color:#555;margin-bottom:12px;}
+.like-btn{cursor:pointer;user-select:none;}
+.like-btn.active{color:#ef4444;}
+
+/*评论区域*/
+.comment-wrap{border-top:1px solid #eee;padding-top:10px;}
+.comment-input-row{display:flex;gap:8px;margin:8px 0;}
+.comment-input-row input{flex:1;margin:0;}
+.comment-item{font-size:13px;padding:6px 0;border-bottom:#f1f1f1 1px solid;}
+.c-nick{color:#2563eb;font-weight:500;}
+.empty{text-align:center;color:#999;padding:30px 0;}
+</style>
+</head>
+<body>
+<div class="back-home">
+  <a href="/index.html">← 返回首页</a>
+</div>
+
+<div class="box">
+  <h3 style="margin-bottom:12px;">📢 发布新动态</h3>
+  <div class="form-item">
+    <input id="nick" placeholder="你的昵称，不填默认匿名">
+  </div>
+  <div class="form-item">
+    <textarea id="momentText" placeholder="写下你的动态..."></textarea>
+  </div>
+  <button class="btn" id="pubBtn">发布动态</button>
+</div>
+
+<div id="listWrap">
+  <div class="empty">动态加载中...</div>
+</div>
+
+<script>
+const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str;return d.innerHTML;};
+
+//加载全部朋友圈动态
+async function loadMoments(){
+  const wrap=document.getElementById('listWrap');
+  wrap.innerHTML='<div class="empty">加载中...</div>';
+  try{
+    const res=await fetch('/api/moments');
+    const list=await res.json();
+    if(!list||list.length===0){
+      wrap.innerHTML='<div class="empty">还没有动态，快来发布第一条！</div>';
+      return;
+    }
+    let html='';
+    for(const m of list){
+      //获取当前填写的昵称，传给点赞接口，实现红心高亮
+      const nick = document.getElementById('nick').value.trim()||"匿名";
+      const likeRes=await fetch(`/api/like?moment_id=${m.id}&nickname=${encodeURIComponent(nick)}`);
+      const likes=await likeRes.json();
+      //获取评论
+      const comRes=await fetch(`/api/comment?moment_id=${m.id}`);
+      const comments=await comRes.json();
+
+      html+=`
+      <div class="moment-card">
+        <div class="moment-author">${escapeHtml(m.nickname||'匿名')}</div>
+        <div class="moment-time">${new Date(m.created_at+'Z').toLocaleString('zh-CN',{hour12:false})}</div>
+        <div class="moment-content">${escapeHtml(m.content)}</div>
+        <div class="operate-bar">
+          <span class="like-btn ${likes.hasLiked?'active':''}" data-mid="${m.id}">❤️ ${likes.count||0}</span>
+          <span>💬 ${comments.length||0}</span>
+        </div>
+        <div class="comment-wrap">
+          <div class="comment-input-row">
+            <input type="text" class="com-nick-input" placeholder="昵称">
+            <input type="text" class="com-text-input" placeholder="写评论">
+            <button class="btn com-submit" data-mid="${m.id}">发送</button>
+          </div>
+          ${comments.map(c=>`
+            <div class="comment-item">
+              <span class="c-nick">${escapeHtml(c.nickname||'匿名')}</span>：${escapeHtml(c.content)}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      `;
+    }
+    wrap.innerHTML=html;
+
+    //绑定点赞点击事件
+    document.querySelectorAll('.like-btn').forEach(el=>{
+      el.onclick=async ()=>{
+        const mid=el.dataset.mid;
+        const nick=document.getElementById('nick').value.trim()||'匿名';
+        await fetch('/api/like',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({moment_id:mid,nickname:nick})
+        });
+        loadMoments();
+      }
+    });
+    //绑定评论发送
+    document.querySelectorAll('.com-submit').forEach(btn=>{
+      btn.onclick=async ()=>{
+        const mid=btn.dataset.mid;
+        const row=btn.parentElement;
+        const nick=row.querySelector('.com-nick-input').value.trim()||'匿名';
+        const text=row.querySelector('.com-text-input').value.trim();
+        if(!text){alert('评论不能为空');return;}
+        await fetch('/api/comment',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({moment_id:mid,nickname:nick,content:text})
+        });
+        loadMoments();
+      }
+    })
+  }catch(e){
+    wrap.innerHTML='<div class="empty">加载失败，请刷新页面</div>';
+    console.error(e);
+  }
+}
+
+//发布动态
+document.getElementById('pubBtn').onclick=async ()=>{
+  const nick=document.getElementById('nick').value.trim()||'匿名';
+  const txt=document.getElementById('momentText').value.trim();
+  const btn=document.getElementById('pubBtn');
+  if(!txt){alert('动态内容不能为空');return;}
+  btn.disabled=true;btn.textContent='发布中...';
+  await fetch('/api/moments',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({nickname:nick,content:txt})
+  })
+  btn.disabled=false;btn.textContent='发布动态';
+  document.getElementById('momentText').value='';
+  loadMoments();
+}
+
+window.onload=loadMoments;
+</script>
+</body>
+</html>

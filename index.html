@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>梁老师免U盘保存文件实验</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="container">
+<div class="head">梁老师免U盘保存文件实验（点击下方链接跳转，如遇地址1失效点地址2）</div>
+<div class="visit-stat" style="text-align:center;font-size:14px;color:#666;padding:10px 12px;">
+今日访问次数：<span id="dbTodayCount">加载中...</span> 次
+<span style="margin:0 8px;color:#ccc;">｜</span>
+总访问次数：<span id="dbTotalCount">加载中...</span> 次
+</div>
+<div class="beijing-time" style="text-align:center;font-size:14px;color:#666;padding:0 12px 10px;">
+北京时间：<span id="beijingClock">加载中...</span>
+</div>
+<div class="update-count" style="text-align:center;font-size:14px;color:#666;padding:0 12px 10px;">
+已更新维护次数：5 次
+</div>
+<div class="item">
+<span class="folder">⬆️</span>
+<a href="https://t3.znas.cn/Hj5crWmbOEe" target="_blank" rel="noopener noreferrer">上传文件地址：https://t3.znas.cn/Hj5crWmbOEe</a>
+</div>
+<div class="item">
+<span class="folder">👀</span>
+<a href="https://t3.znas.cn/5HMzngtYMJf" target="_blank" rel="noopener noreferrer">查看文件地址1：
+https://t3.znas.cn/5HMzngtYMJf</a>
+</div>
+<div class="item">
+<span class="folder">👀</span>
+<a href="https://t3.znas.cn/2SPgCmzNud3" target="_blank" rel="noopener noreferrer">查看文件地址2：https://t3.znas.cn/2SPgCmzNud3</a>
+</div>
+<div class="item">
+<span class="folder">💬</span>
+<a href="/friends.html" target="_blank">朋友圈留言墙：点击打开站内朋友圈</a>
+</div>
+<!-- 图片放在最底部，不遮挡任何文字 -->
+<img src="assets/images/school.jpg" alt="校园活动" style="width:100%;display:block;border-radius:0 0 16px 16px;">
+</div>
+<script>
+// 北京时间时钟（UTC+8），每秒刷新
+function padZero(n) { return n < 10 ? '0' + n : '' + n; }
+function renderClock() {
+  var now = new Date();
+  var bj = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 8 * 3600000);
+  var week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][bj.getDay()];
+  var str = bj.getFullYear() + '-' + padZero(bj.getMonth() + 1) + '-' + padZero(bj.getDate())
+    + ' ' + week + ' ' + padZero(bj.getHours()) + ':' + padZero(bj.getMinutes()) + ':' + padZero(bj.getSeconds());
+  var el = document.getElementById('beijingClock');
+  if (el) { el.textContent = str; }
+}
+renderClock();
+setInterval(renderClock, 1000);
+</script>
+<script>
+//读取今日、总访问次数
+async function fetchVisitCounter(){
+  try{
+    const res=await fetch('/api/counter',{method:'POST'});
+    const json=await res.json();
+    document.getElementById('dbTodayCount').innerText=json.today;
+    document.getElementById('dbTotalCount').innerText=json.total;
+  }catch(e){
+    document.getElementById('dbTodayCount').innerText="--";
+    document.getElementById('dbTotalCount').innerText="--";
+  }
+}
+fetchVisitCounter();
+</script>
+</body>
+</html>
