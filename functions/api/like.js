@@ -7,8 +7,8 @@ export async function onRequestPost({ env, request }) {
   } else {
     await env.DB.prepare("INSERT INTO moment_likes (moment_id) VALUES (?)").bind(moment_id).run();
   }
-  const { count } = await env.DB.prepare("SELECT COUNT(*) AS count FROM moment_likes WHERE moment_id = ?").bind(moment_id).first();
-  return Response.json({ ok: true, count }, {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM moment_likes WHERE moment_id = ?").bind(moment_id).first();
+  return Response.json({ ok: true, count: row.count }, {
     headers: { "Access-Control-Allow-Origin": "*" }
   });
 }
