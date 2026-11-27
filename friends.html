@@ -26,6 +26,8 @@ textarea{min-height:90px;resize:vertical;}
 .operate-bar{display:flex;gap:16px;font-size:14px;color:#555;margin-bottom:12px;}
 .like-btn{cursor:pointer;user-select:none;}
 .like-btn.active{color:#ef4444;}
+.dislike-btn{cursor:pointer;user-select:none;}
+.dislike-btn.active{color:#2563eb;}
 
 .comment-wrap{border-top:1px solid #eee;padding-top:10px;}
 .comment-input-row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
@@ -136,12 +138,16 @@ async function loadMoments(){
     const currentNick = document.getElementById('nick').value.trim() || "匿名";
 
     for(const m of list){
-      // 点赞状态与评论分别容错，某个接口失败不影响整页
+      // 点赞、踩、评论分别容错，某个接口失败不影响整页
       let likes = { count: 0, hasLiked: false };
+      let dislikes = { count: 0, hasDisliked: false };
       let comments = [];
       try{
         likes = await api(`/api/like?moment_id=${m.id}&nickname=${encodeURIComponent(currentNick)}`) || likes;
       }catch(e){ console.warn('点赞加载失败', e); }
+      try{
+        dislikes = await api(`/api/dislike?moment_id=${m.id}&nickname=${encodeURIComponent(currentNick)}`) || dislikes;
+      }catch(e){ console.warn('踩加载失败', e); }
       try{
         comments = await api(`/api/comment?moment_id=${m.id}`) || [];
       }catch(e){ console.warn('评论加载失败', e); }
@@ -180,6 +186,7 @@ async function loadMoments(){
           <div class="moment-content">${escapeHtml(m.content)}</div>
           <div class="operate-bar">
             <span class="like-btn ${likes.hasLiked?'active':''}" data-mid="${m.id}">❤️ ${likes.count||0}</span>
+            <span class="dislike-btn ${dislikes.hasDisliked?'active':''}" data-mid="${m.id}">👎 ${dislikes.count||0}</span>
             <span>💬 ${comments.length||0}</span>
           </div>
           <div class="comment-wrap">
@@ -209,6 +216,22 @@ async function loadMoments(){
           });
           loadMoments();
         }catch(e){ alert('点赞失败：'+e.message); }
+      };
+    });
+
+    // 踩
+    document.querySelectorAll('.dislike-btn').forEach(el=>{
+      el.onclick = async function(){
+        const mid = el.dataset.mid;
+        const nick = document.getElementById('nick').value.trim()||'匿名';
+        try{
+          await api('/api/dislike',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({moment_id:mid,nickname:nick})
+          });
+          loadMoments();
+        }catch(e){ alert('踩失败：'+e.message); }
       };
     });
 
