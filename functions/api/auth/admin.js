@@ -1,26 +1,10 @@
-// POST /api/auth/admin  body: { password, action: 'on'|'off' }
-// 登录后凭管理员密码开启/关闭管理员权限（服务端校验，不再把密码写在前端）
-import { json, getUser } from '../../_lib/auth.js';
+// POST /api/auth/admin —— 已停用
+// 管理员不再靠密码开关，改为固定昵称「老师」（密码 985211）登录后自动拥有管理员权限。
+// 保留此文件只是避免旧链接 404；任何提权请求都会被拒绝。
+import { json } from '../../_lib/auth.js';
 
-const ADMIN_PASSWORD = '123456';
-
-export async function onRequestPost({ env, request }) {
-  const user = await getUser(request, env);
-  if (!user) return json({ ok: false, error: '请先登录' }, 401);
-
-  const body = await request.json().catch(() => ({}));
-  const action = body.action === 'off' ? 'off' : 'on';
-
-  if (action === 'on') {
-    if (String(body.password || '') !== ADMIN_PASSWORD) {
-      return json({ ok: false, error: '密码错误' }, 403);
-    }
-    await env.DB.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').bind(user.id).run();
-  } else {
-    await env.DB.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').bind(user.id).run();
-  }
-
-  return json({ ok: true, isAdmin: action === 'on' });
+export async function onRequestPost() {
+  return json({ ok: false, error: '该功能已取消，管理员账号为「老师」' }, 403);
 }
 
 export async function onRequestOptions() {
