@@ -59,7 +59,7 @@ textarea{min-height:90px;resize:vertical;}
 </div>
 
 <div class="user-bar" id="userBar">
-  <div class="user-name">👤 <span id="showNick">游客</span><span style="font-size:12px;color:#999;font-weight:normal;">（注册专属名字才能评论）</span></div>
+  <div class="user-name">👤 <span id="showNick">游客</span><span id="guestTip" style="font-size:12px;color:#999;font-weight:normal;">（注册专属名字才能评论）</span></div>
   <div class="user-actions">
     <button class="link-btn admin" id="manageBtn" style="display:none;">管理账户</button>
     <button class="link-btn" id="loginBtn">登录 / 注册</button>
@@ -127,11 +127,13 @@ async function init(){
 function updateUserBar(){
   if(me){
     document.getElementById('showNick').textContent = me.nickname;
+    document.getElementById('guestTip').style.display = 'none';
     document.getElementById('loginBtn').style.display = 'none';
     document.getElementById('logoutBtn').style.display = 'inline-block';
     document.getElementById('manageBtn').style.display = me.isAdmin ? 'inline-block' : 'none';
   }else{
     document.getElementById('showNick').textContent = '游客';
+    document.getElementById('guestTip').style.display = 'inline';
     document.getElementById('loginBtn').style.display = 'inline-block';
     document.getElementById('logoutBtn').style.display = 'none';
     document.getElementById('manageBtn').style.display = 'none';
