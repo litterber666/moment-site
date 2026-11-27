@@ -1,6 +1,9 @@
 // POST /api/auth/login  body: { nickname, password }
-// 没有账号，用昵称登录
-import { json, hashPassword, newToken, sessionCookie, sessionDays } from '../../_lib/auth.js';
+// 没有账号，用昵称登录；昵称「老师」+ 密码 985211 为管理员
+import { json, hashPassword, newSalt, newToken, sessionCookie, sessionDays } from '../../_lib/auth.js';
+
+const TEACHER_NAME = '老师';
+const TEACHER_PASSWORD = '985211';
 
 export async function onRequestPost({ env, request }) {
   const body = await request.json().catch(() => ({}));
@@ -18,8 +21,22 @@ export async function onRequestPost({ env, request }) {
     return json({ ok: false, error: '昵称或密码错误' }, 401);
   }
 
-  const hash = await hashPassword(password, user.salt);
-  if (hash !== user.pass_hash) {
+  // 老师账号：自动修正密码为 985211 并设为管理员（兼容之前用别的密码注册过「老师」的情况）
+  const isTeacher = user.nickname === TEACHER_NAME || nickname === TEACHER_NAME;
+  let passHash = user.pass_hash;
+  let salt = user.salt;
+  let isAdmin = !!user.is_admin;
+  if (isTeacher && password === TEACHER_PASSWORD) {
+    salt = newSalt();
+    passHash = await hashPassword(TEACHER_PASSWORD, salt);
+    await env.DB.prepare(
+      'UPDATE users SET pass_hash = ?, salt = ?, is_admin = 1 WHERE id = ?'
+    ).bind(passHash, salt, user.id).run();
+    isAdmin = true;
+  }
+
+  const hash = await hashPassword(password, salt);
+  if (hash !== passHash) {
     return json({ ok: false, error: '昵称或密码错误' }, 401);
   }
 
@@ -31,7 +48,7 @@ export async function onRequestPost({ env, request }) {
 
   return json({
     ok: true,
-    user: { id: user.id, nickname: user.nickname, isAdmin: !!user.is_admin }
+    user: { id: user.id, nickname: user.nickname, isAdmin: isAdmin }
   }, 200, { 'Set-Cookie': sessionCookie(token) });
 }
 
