@@ -1,6 +1,4 @@
 // /api/comment —— 真正的评论接口（操作 moment_comments 表）
-// 之前这个文件是 moments.js 的副本，所以发评论会变成发动态、删除会变成删动态。
-
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
@@ -58,13 +56,15 @@ export async function onRequestDelete({ env, request }) {
   const numericId = Number(rawId);
   const id = Number.isFinite(numericId) ? numericId : rawId;
 
-  const info = await env.DB.prepare("DELETE FROM moment_comments WHERE id = ?").bind(id).run();
-  const deleted = info?.changes ?? 0;
-  if (deleted === 0) {
+  // 用 SELECT 确认评论存在，不依赖 run() 返回的 changes
+  // （D1 不同版本 changes 可能在顶层，也可能在 meta.changes，容易误判为 0）
+  const exist = await env.DB.prepare("SELECT id FROM moment_comments WHERE id = ?").bind(id).first();
+  if (!exist) {
     return json({ ok: false, error: "没有找到该评论，可能已被删除" }, 404);
   }
 
-  return json({ ok: true, deleted });
+  await env.DB.prepare("DELETE FROM moment_comments WHERE id = ?").bind(id).run();
+  return json({ ok: true, deleted: 1 });
 }
 
 export async function onRequestOptions() {
