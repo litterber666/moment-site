@@ -93,7 +93,6 @@ textarea{min-height:90px;resize:vertical;}
 const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str==null?'':String(str);return d.innerHTML;};
 
 let me = null;          // 当前登录用户，未登录为 null
-let loadSeq = 0;        // 防止旧的加载结果覆盖新列表
 
 async function api(path, options = {}) {
   const res = await fetch(path, options);
@@ -191,163 +190,201 @@ document.getElementById('logoutBtn').onclick = async function(){
   location.href = '/friends.html';
 };
 
-// 加载全部动态（游客也能看）
+// 加载动态（游客也能看）——一次请求拿全部数据，默认先加载 30 条，可「加载更多」
+const PAGE_SIZE = 30;
+let allMoments = [];      // 已加载的动态，点赞/评论后本地更新，避免整页重拉
+let hasMoreMoments = false;
 async function loadMoments(){
   const wrap = document.getElementById('listWrap');
-  const seq = ++loadSeq;
   wrap.innerHTML = '<div class="empty">加载中...</div>';
   try{
-    const list = await api('/api/moments');
-    if(seq !== loadSeq) return;
-    if(!list || list.length === 0){
-      wrap.innerHTML = '<div class="empty">还没有动态</div>';
-      return;
-    }
-    let html = '';
-
-    for(const m of list){
-      let likes = { count: 0, hasLiked: false };
-      let dislikes = { count: 0, hasDisliked: false };
-      let comments = [];
-      try{ likes = await api(`/api/like?moment_id=${m.id}`) || likes; }catch(e){ console.warn('点赞加载失败', e); }
-      try{ dislikes = await api(`/api/dislike?moment_id=${m.id}`) || dislikes; }catch(e){ console.warn('踩加载失败', e); }
-      try{ comments = await api(`/api/comment?moment_id=${m.id}`) || []; }catch(e){ console.warn('评论加载失败', e); }
-      if(seq !== loadSeq) return;
-
-      // 删除按钮：登录后的管理员 或 作者本人；旧动态无 user_id 时也允许登录用户清理
-      const canDelMoment = !!me && (me.isAdmin || m.user_id == null || m.user_id === me.id);
-      const delMomentBtn = canDelMoment
-        ? `<button class="btn btn-del del-moment-btn" data-mid="${m.id}">删除</button>`
-        : '';
-      const mineMomentTag = (me && m.user_id != null && m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
-
-      let commentHtml = '';
-      for(const c of comments){
-        const cid = c.id ?? c.comment_id ?? c.cid;
-        const teacherTag = c.nickname === '老师' ? `<span class="tag-teacher">老师</span>` : '';
-        // 旧评论没有 user_id，登录后允许清理；新评论按作者或管理员判断
-        const canDelComment = !!me && (me.isAdmin || c.user_id == null || c.user_id === me.id);
-        const delComBtn = canDelComment
-          ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
-          : '';
-        const mineTag = (me && c.user_id != null && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
-        // 旧评论没有昵称，不显示「匿名」，统一显示「同学」
-        const showNick = c.nickname || '同学';
-        commentHtml += `
-          <div class="comment-item">
-            <div><span class="c-nick">${teacherTag}${escapeHtml(showNick)}${mineTag}</span>：${escapeHtml(c.content)}</div>
-            ${delComBtn}
-          </div>`;
-      }
-
-      html += `
-        <div class="moment-card" data-mid="${m.id}">
-          <div class="moment-author">
-            <span>${escapeHtml(m.nickname||'同学')}${mineMomentTag}</span>
-            ${delMomentBtn}
-          </div>
-          <div class="moment-time">${new Date(String(m.created_at).replace(' ','T') + 'Z').toLocaleString('zh-CN',{hour12:false})}</div>
-          <div class="moment-content">${escapeHtml(m.content)}</div>
-          <div class="operate-bar">
-            <span class="like-btn ${likes.hasLiked?'active':''}" data-mid="${m.id}">❤️ ${likes.count||0}</span>
-            <span class="dislike-btn ${dislikes.hasDisliked?'active':''}" data-mid="${m.id}">👎 ${dislikes.count||0}</span>
-            <span>💬 ${comments.length||0}</span>
-          </div>
-          <div class="comment-wrap">
-            <div class="comment-input-row">
-              <input type="text" class="com-text-input" placeholder="${me ? '写评论...' : '登录后才能评论'}">
-              <button class="btn com-submit-btn" data-mid="${m.id}">发送</button>
-            </div>
-            ${commentHtml}
-          </div>
-        </div>`;
-    }
-    if(seq !== loadSeq) return;
-    wrap.innerHTML = html;
-
-    // 点赞
-    document.querySelectorAll('.like-btn').forEach(el=>{
-      el.onclick = async function(){
-        if(needLogin()) return;
-        try{
-          await api('/api/like',{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({moment_id:el.dataset.mid})
-          });
-          loadMoments();
-        }catch(e){ alert('点赞失败：'+e.message); }
-      };
-    });
-
-    // 踩
-    document.querySelectorAll('.dislike-btn').forEach(el=>{
-      el.onclick = async function(){
-        if(needLogin()) return;
-        try{
-          await api('/api/dislike',{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({moment_id:el.dataset.mid})
-          });
-          loadMoments();
-        }catch(e){ alert('踩失败：'+e.message); }
-      };
-    });
-
-    // 发评论（用登录身份）
-    document.querySelectorAll('.com-submit-btn').forEach(btn=>{
-      btn.onclick = async function(){
-        if(needLogin()) return;
-        const mid = btn.dataset.mid;
-        const row = btn.parentElement;
-        const text = row.querySelector('.com-text-input').value.trim();
-        if(!text){ alert('评论不能为空'); return; }
-        btn.disabled = true;
-        try{
-          await api('/api/comment',{
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({moment_id:mid, content:text})
-          });
-          loadMoments();
-        }catch(e){ alert('评论失败：'+e.message); btn.disabled = false; }
-      };
-    });
-
-    // 删除动态
-    document.querySelectorAll('.del-moment-btn').forEach(btn=>{
-      btn.onclick = async function(){
-        if(!confirm('确定删除这条动态？下面的评论、点赞、踩都会一起删除！')) return;
-        btn.disabled = true;
-        try{
-          await api('/api/moments',{
-            method:'DELETE', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({id:btn.dataset.mid})
-          });
-          await loadMoments();
-          alert('动态已删除');
-        }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
-      };
-    });
-
-    // 删除评论
-    document.querySelectorAll('.del-comment-btn').forEach(btn=>{
-      btn.onclick = async function(){
-        if(!confirm('确定删除这条评论？')) return;
-        btn.disabled = true;
-        try{
-          await api('/api/comment',{
-            method:'DELETE', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({id:btn.dataset.cid})
-          });
-          await loadMoments();
-          alert('评论已删除');
-        }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
-      };
-    });
-
+    const data = await api(`/api/feed?limit=${PAGE_SIZE}&offset=0`);
+    allMoments = (data && data.moments) || [];
+    hasMoreMoments = !!(data && data.hasMore);
+    renderMoments();
   }catch(e){
     wrap.innerHTML = '<div class="empty">加载失败，请刷新页面</div>';
     console.error(e);
   }
+}
+
+// 加载更多（追加到现有列表）
+async function loadMore(btn){
+  btn.disabled = true; btn.textContent = '加载中...';
+  try{
+    const data = await api(`/api/feed?limit=${PAGE_SIZE}&offset=${allMoments.length}`);
+    allMoments = allMoments.concat(data.moments || []);
+    hasMoreMoments = !!data.hasMore;
+    renderMoments();
+  }catch(e){ alert('加载失败：'+e.message); btn.disabled = false; btn.textContent = '加载更多'; }
+}
+
+// 渲染列表（用本地 allMoments，不再逐条请求）
+function renderMoments(){
+  const wrap = document.getElementById('listWrap');
+  const list = allMoments;
+  if(!list || list.length === 0){
+    wrap.innerHTML = '<div class="empty">还没有动态</div>';
+    return;
+  }
+  let html = '';
+
+  for(const m of list){
+    const likes = { count: m.like_count || 0, hasLiked: !!m.liked };
+    const dislikes = { count: m.dislike_count || 0, hasDisliked: !!m.disliked };
+    const comments = m.comments || [];
+
+    // 删除按钮：登录后的管理员 或 作者本人；旧动态无 user_id 时也允许登录用户清理
+    const canDelMoment = !!me && (me.isAdmin || m.user_id == null || m.user_id === me.id);
+    const delMomentBtn = canDelMoment
+      ? `<button class="btn btn-del del-moment-btn" data-mid="${m.id}">删除</button>`
+      : '';
+    const mineMomentTag = (me && m.user_id != null && m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+
+    let commentHtml = '';
+    for(const c of comments){
+      const cid = c.id ?? c.comment_id ?? c.cid;
+      const teacherTag = c.nickname === '老师' ? `<span class="tag-teacher">老师</span>` : '';
+      // 旧评论没有 user_id，登录后允许清理；新评论按作者或管理员判断
+      const canDelComment = !!me && (me.isAdmin || c.user_id == null || c.user_id === me.id);
+      const delComBtn = canDelComment
+        ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
+        : '';
+      const mineTag = (me && c.user_id != null && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+      const showNick = c.nickname || '同学';
+      commentHtml += `
+        <div class="comment-item">
+          <div><span class="c-nick">${teacherTag}${escapeHtml(showNick)}${mineTag}</span>：${escapeHtml(c.content)}</div>
+          ${delComBtn}
+        </div>`;
+    }
+
+    html += `
+      <div class="moment-card" data-mid="${m.id}">
+        <div class="moment-author">
+          <span>${escapeHtml(m.nickname||'同学')}${mineMomentTag}</span>
+          ${delMomentBtn}
+        </div>
+        <div class="moment-time">${new Date(String(m.created_at).replace(' ','T') + 'Z').toLocaleString('zh-CN',{hour12:false})}</div>
+        <div class="moment-content">${escapeHtml(m.content)}</div>
+        <div class="operate-bar">
+          <span class="like-btn ${likes.hasLiked?'active':''}" data-mid="${m.id}">❤️ ${likes.count||0}</span>
+          <span class="dislike-btn ${dislikes.hasDisliked?'active':''}" data-mid="${m.id}">👎 ${dislikes.count||0}</span>
+          <span>💬 ${comments.length||0}</span>
+        </div>
+        <div class="comment-wrap">
+          <div class="comment-input-row">
+            <input type="text" class="com-text-input" placeholder="${me ? '写评论...' : '登录后才能评论'}">
+            <button class="btn com-submit-btn" data-mid="${m.id}">发送</button>
+          </div>
+          ${commentHtml}
+        </div>
+      </div>`;
+  }
+
+  // 「加载更多」按钮
+  if(hasMoreMoments){
+    html += '<div style="text-align:center;padding:6px 0 20px;"><button class="btn" id="loadMoreBtn" style="background:#fff;color:#2563eb;border:1px solid #2563eb;">加载更多</button></div>';
+  }
+  wrap.innerHTML = html;
+
+  const loadMoreEl = document.getElementById('loadMoreBtn');
+  if(loadMoreEl) loadMoreEl.onclick = function(){ loadMore(this); };
+
+  // 点赞（本地更新，不再重拉列表）
+  document.querySelectorAll('.like-btn').forEach(el=>{
+    el.onclick = async function(){
+      if(needLogin()) return;
+      try{
+        await api('/api/like',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({moment_id:el.dataset.mid})
+        });
+        const m = allMoments.find(x => String(x.id) === String(el.dataset.mid));
+        if(m){ m.liked = !m.liked; m.like_count = Math.max(0,(m.like_count||0) + (m.liked?1:-1)); }
+        renderMoments();
+      }catch(e){ alert('点赞失败：'+e.message); }
+    };
+  });
+
+  // 踩（本地更新）
+  document.querySelectorAll('.dislike-btn').forEach(el=>{
+    el.onclick = async function(){
+      if(needLogin()) return;
+      try{
+        await api('/api/dislike',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({moment_id:el.dataset.mid})
+        });
+        const m = allMoments.find(x => String(x.id) === String(el.dataset.mid));
+        if(m){ m.disliked = !m.disliked; m.dislike_count = Math.max(0,(m.dislike_count||0) + (m.disliked?1:-1)); }
+        renderMoments();
+      }catch(e){ alert('踩失败：'+e.message); }
+    };
+  });
+
+  // 发评论（本地追加，不再重拉列表）
+  document.querySelectorAll('.com-submit-btn').forEach(btn=>{
+    btn.onclick = async function(){
+      if(needLogin()) return;
+      const mid = btn.dataset.mid;
+      const row = btn.parentElement;
+      const input = row.querySelector('.com-text-input');
+      const text = input.value.trim();
+      if(!text){ alert('评论不能为空'); return; }
+      btn.disabled = true;
+      try{
+        await api('/api/comment',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({moment_id:mid, content:text})
+        });
+        const m = allMoments.find(x => String(x.id) === String(mid));
+        if(m){
+          if(!m.comments) m.comments = [];
+          m.comments.push({ id:'tmp_'+Date.now(), moment_id:m.id, user_id:me.id, nickname:me.nickname, content:text });
+        }
+        renderMoments();
+      }catch(e){ alert('评论失败：'+e.message); btn.disabled = false; }
+    };
+  });
+
+  // 删除动态（本地移除）
+  document.querySelectorAll('.del-moment-btn').forEach(btn=>{
+    btn.onclick = async function(){
+      if(!confirm('确定删除这条动态？下面的评论、点赞、踩都会一起删除！')) return;
+      btn.disabled = true;
+      try{
+        await api('/api/moments',{
+          method:'DELETE', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:btn.dataset.mid})
+        });
+        allMoments = allMoments.filter(x => String(x.id) !== String(btn.dataset.mid));
+        renderMoments();
+        alert('动态已删除');
+      }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
+    };
+  });
+
+  // 删除评论（本地移除）
+  document.querySelectorAll('.del-comment-btn').forEach(btn=>{
+    btn.onclick = async function(){
+      if(!confirm('确定删除这条评论？')) return;
+      btn.disabled = true;
+      try{
+        await api('/api/comment',{
+          method:'DELETE', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:btn.dataset.cid})
+        });
+        const card = btn.closest('.moment-card');
+        const m = allMoments.find(x => String(x.id) === String(card.dataset.mid));
+        if(m && m.comments){
+          m.comments = m.comments.filter(c => String(c.id ?? c.comment_id ?? c.cid) !== String(btn.dataset.cid));
+        }
+        renderMoments();
+        alert('评论已删除');
+      }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
+    };
+  });
 }
 
 // 发布动态（昵称由服务端取登录用户，前端不传）
