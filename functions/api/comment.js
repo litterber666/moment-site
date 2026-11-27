@@ -1,47 +1,31 @@
-export async function onRequestGet(context) {
-  const { DB } = context.env;
-  const mid = context.request.url.searchParams.get('moment_id');
-  const { results } = await DB.prepare(`SELECT nickname,content,created_at FROM moment_comments WHERE moment_id=? ORDER BY created_at ASC`).bind(mid).all();
+export async function onRequestGet({ env, params }) {
+  const { id } = params;
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM moment_comments WHERE moment_id = ? ORDER BY created_at ASC"
+  ).bind(id).all();
   return Response.json(results, {
-    headers: {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
-    }
+    headers: { "Access-Control-Allow-Origin": "*" }
   });
 }
 
-export async function onRequestPost(context) {
-  const { DB } = context.env;
-  const { moment_id, nickname, content } = await context.request.json();
-  if (!content?.trim()) return Response.json({ error: "评论不能为空" }, {
-    status: 400,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
-    }
-  });
-  await DB.prepare(`INSERT INTO moment_comments(moment_id,nickname,content) VALUES (?,?,?)`).bind(moment_id, nickname?.trim() || '匿名', content.trim()).run();
+export async function onRequestPost({ env, request }) {
+  const body = await request.json();
+  const { moment_id, nickname, content } = body;
+  await env.DB.prepare(
+    "INSERT INTO moment_comments (moment_id, nickname, content) VALUES (?, ?, ?)"
+  ).bind(moment_id, nickname, content).run();
   return Response.json({ ok: true }, {
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
-    }
+    headers: { "Access-Control-Allow-Origin": "*" }
   });
 }
 
-// 处理跨域预检
 export async function onRequestOptions() {
   return new Response(null, {
     status: 204,
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-      "Access-Control-Max-Age": "86400"
+      "Access-Control-Allow-Headers": "Content-Type"
     }
   });
 }
