@@ -46,7 +46,7 @@ textarea{min-height:90px;resize:vertical;}
   <h3 style="margin-bottom:12px;">📢 发布新动态</h3>
   <div class="admin-tip" id="adminTip" style="display:none;">✅ 管理员模式已开启</div>
   <div class="form-item">
-    <input id="nick" placeholder="你的昵称">
+    <input id="nick" placeholder="昵称（不写为匿名）">
   </div>
   <div class="form-item">
     <textarea id="momentText" placeholder="写下你的动态..."></textarea>
@@ -67,6 +67,23 @@ const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str
 const ADMIN_PASSWORD = "123456";
 let isAdmin = false;
 let loadSeq = 0; // 防止旧的加载结果覆盖新列表
+
+// 记住"我发评论用的昵称"（本地保存，刷新后仍有效），用于判断能否删除自己的评论
+const MY_NICK_KEY = 'class_moment_my_nick';
+function getMyNick(){
+  return localStorage.getItem(MY_NICK_KEY) || '';
+}
+function rememberMyNick(nick){
+  localStorage.setItem(MY_NICK_KEY, String(nick || '').trim());
+}
+// 顶部昵称框改变时同步记住
+document.getElementById('nick').addEventListener('input', function(){
+  rememberMyNick(this.value.trim());
+});
+(function(){
+  const saved = getMyNick();
+  if(saved) document.getElementById('nick').value = saved;
+})();
 
 // 统一请求封装：HTTP 错误或 ok:false 都会弹提示，避免"点了没反应"
 async function api(path, options = {}) {
@@ -140,8 +157,9 @@ async function loadMoments(){
       for(const c of comments){
         const cid = c.id ?? c.comment_id ?? c.cid;
         const teacherTag = isAdmin ? `<span class="tag-teacher">老师</span>` : '';
-        // 评论删除按钮：管理员或自己可见
-        const showDelComment = isAdmin || (currentNick === c.nickname);
+        // 评论删除按钮：管理员 或 这条评论是我发的（用记住的昵称或顶部昵称判断）
+        const myNick = getMyNick() || currentNick;
+        const showDelComment = isAdmin || (myNick === c.nickname);
         const delComBtn = showDelComment
           ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
           : '';
@@ -166,7 +184,7 @@ async function loadMoments(){
           </div>
           <div class="comment-wrap">
             <div class="comment-input-row">
-              <input type="text" class="com-nick-input" placeholder="昵称">
+              <input type="text" class="com-nick-input" placeholder="昵称（不写为匿名）">
               <input type="text" class="com-text-input" placeholder="写评论">
               <button class="btn com-submit-btn" data-mid="${m.id}">发送</button>
             </div>
@@ -200,6 +218,7 @@ async function loadMoments(){
         const mid = btn.dataset.mid;
         const row = btn.parentElement;
         const nick = row.querySelector('.com-nick-input').value.trim()||'匿名';
+        rememberMyNick(nick); // 记住这次发评论用的昵称，之后就能看到自己评论的删除按钮
         const text = row.querySelector('.com-text-input').value.trim();
         if(!text){alert('评论不能为空');return;}
         btn.disabled = true;
