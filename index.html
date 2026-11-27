@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>梁老师免U盘保存文件实验</title>
 <link rel="stylesheet" href="assets/style.css">
+<style>
+.modal-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;padding:20px;}
+.modal-mask.show{display:flex;}
+.modal-box{background:#fff;border-radius:14px;padding:24px 22px 20px;max-width:420px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,.2);text-align:center;animation:pop .2s ease-out;}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-title{font-size:17px;font-weight:bold;color:#111;margin-bottom:12px;}
+.modal-text{font-size:14px;line-height:1.7;color:#444;margin-bottom:20px;}
+.modal-btn{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:15px;cursor:pointer;}
+</style>
 </head>
 <body>
 <div class="container">
@@ -40,17 +49,27 @@ https://t3.znas.cn/5HMzngtYMJf</a>
 <!-- 图片放在最底部，不遮挡任何文字 -->
 <img src="assets/images/school.jpg" alt="校园活动" style="width:100%;display:block;border-radius:0 0 16px 16px;">
 </div>
+
+<!-- 更新提示弹窗 -->
+<div class="modal-mask" id="updateModal">
+  <div class="modal-box">
+    <div class="modal-title">🎉 更新提示</div>
+    <div class="modal-text">本次更新花了6小时优化留言墙，可以像朋友圈一样分享留言和评论点赞了。</div>
+    <button class="modal-btn" id="modalOkBtn">知道了</button>
+  </div>
+</div>
+
 <script>
 // 北京时间时钟（UTC+8），每秒刷新
 function padZero(n) { return n < 10 ? '0' + n : '' + n; }
 function renderClock() {
-  var now = new Date();
-  var bj = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 8 * 3600000);
-  var week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][bj.getDay()];
-  var str = bj.getFullYear() + '-' + padZero(bj.getMonth() + 1) + '-' + padZero(bj.getDate())
-    + ' ' + week + ' ' + padZero(bj.getHours()) + ':' + padZero(bj.getMinutes()) + ':' + padZero(bj.getSeconds());
-  var el = document.getElementById('beijingClock');
-  if (el) { el.textContent = str; }
+var now = new Date();
+var bj = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 8 * 3600000);
+var week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][bj.getDay()];
+var str = bj.getFullYear() + '-' + padZero(bj.getMonth() + 1) + '-' + padZero(bj.getDate())
++ ' ' + week + ' ' + padZero(bj.getHours()) + ':' + padZero(bj.getMinutes()) + ':' + padZero(bj.getSeconds());
+var el = document.getElementById('beijingClock');
+if (el) { el.textContent = str; }
 }
 renderClock();
 setInterval(renderClock, 1000);
@@ -58,17 +77,26 @@ setInterval(renderClock, 1000);
 <script>
 //读取今日、总访问次数
 async function fetchVisitCounter(){
-  try{
-    const res=await fetch('/api/counter',{method:'POST'});
-    const json=await res.json();
-    document.getElementById('dbTodayCount').innerText=json.today;
-    document.getElementById('dbTotalCount').innerText=json.total;
-  }catch(e){
-    document.getElementById('dbTodayCount').innerText="--";
-    document.getElementById('dbTotalCount').innerText="--";
-  }
+try{
+const res=await fetch('/api/counter',{method:'POST'});
+const json=await res.json();
+document.getElementById('dbTodayCount').innerText=json.today;
+document.getElementById('dbTotalCount').innerText=json.total;
+}catch(e){
+document.getElementById('dbTodayCount').innerText="--";
+document.getElementById('dbTotalCount').innerText="--";
+}
 }
 fetchVisitCounter();
+</script>
+<script>
+// 打开首页弹出更新提示
+function closeUpdateModal(){ document.getElementById('updateModal').classList.remove('show'); }
+window.addEventListener('DOMContentLoaded', function(){
+  document.getElementById('updateModal').classList.add('show');
+  document.getElementById('modalOkBtn').onclick = closeUpdateModal;
+  document.getElementById('updateModal').onclick = function(e){ if(e.target === this) closeUpdateModal(); };
+});
 </script>
 </body>
 </html>
