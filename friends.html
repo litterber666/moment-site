@@ -13,9 +13,7 @@ body{background:#f3f4f6;font-family:Microsoft Yahei,sans-serif;padding:16px;max-
 .user-name{font-weight:bold;color:#111;}
 .user-actions{display:flex;gap:8px;align-items:center;}
 .link-btn{background:none;border:none;color:#2563eb;cursor:pointer;font-size:13px;padding:4px;}
-.link-btn.warn{color:#f59e0b;}
 .link-btn.gray{color:#888;}
-.badge-admin{background:#10b981;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin-left:6px;}
 .box{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #00000012;}
 .form-item{margin-bottom:12px;}
 input,textarea{width:100%;border:1px solid #ddd;border-radius:6px;padding:10px;font-size:14px;outline:none;}
@@ -49,16 +47,15 @@ textarea{min-height:90px;resize:vertical;}
   <a href="/index.html">← 返回首页</a>
 </div>
 
-<div class="user-bar" id="userBar" style="display:none;">
-  <div class="user-name">👤 <span id="showNick"></span><span class="badge-admin" id="adminBadge" style="display:none;">管理员</span></div>
+<div class="user-bar" id="userBar">
+  <div class="user-name">👤 <span id="showNick">游客</span></div>
   <div class="user-actions">
-    <button class="link-btn warn" id="adminBtn">管理员</button>
-    <button class="link-btn gray" id="exitAdminBtn" style="display:none;">退出管理</button>
-    <button class="link-btn" id="logoutBtn">退出登录</button>
+    <button class="link-btn" id="loginBtn">登录 / 注册</button>
+    <button class="link-btn gray" id="logoutBtn" style="display:none;">退出登录</button>
   </div>
 </div>
 
-<div class="box" id="pubBox" style="display:none;">
+<div class="box" id="pubBox">
   <h3 style="margin-bottom:12px;">📢 发布新动态</h3>
   <div class="form-item">
     <textarea id="momentText" placeholder="写下你的动态..."></textarea>
@@ -73,10 +70,9 @@ textarea{min-height:90px;resize:vertical;}
 <script>
 const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str==null?'':String(str);return d.innerHTML;};
 
-let me = null;          // 当前登录用户 {id, username, nickname, isAdmin}
+let me = null;          // 当前登录用户，未登录为 null
 let loadSeq = 0;        // 防止旧的加载结果覆盖新列表
 
-// 统一请求封装
 async function api(path, options = {}) {
   const res = await fetch(path, options);
   let data = null;
@@ -87,59 +83,48 @@ async function api(path, options = {}) {
   return data;
 }
 
-// 先取登录状态，未登录直接跳转登录页
+// 需要登录才能做的操作，未登录则引导去登录页
+function needLogin(){
+  if(me) return false;
+  if(confirm('请先登录再操作，是否前往登录页？')){
+    location.href = '/login.html';
+  }
+  return true;
+}
+
+// 取登录状态；未登录也能继续浏览
 async function init(){
   try{
     const d = await fetch('/api/auth/me').then(r => r.json());
-    if(!d.ok || !d.user){ location.href = '/login.html'; return; }
-    me = d.user;
+    if(d.ok && d.user){ me = d.user; }
+  }catch(e){ me = null; }
+  updateUserBar();
+  loadMoments();
+}
+
+function updateUserBar(){
+  if(me){
     document.getElementById('showNick').textContent = me.nickname;
-    document.getElementById('userBar').style.display = 'flex';
-    document.getElementById('pubBox').style.display = 'block';
-    updateAdminUI();
-    loadMoments();
-  }catch(e){
-    location.href = '/login.html';
+    document.getElementById('loginBtn').style.display = 'none';
+    document.getElementById('logoutBtn').style.display = 'inline-block';
+  }else{
+    document.getElementById('showNick').textContent = '游客';
+    document.getElementById('loginBtn').style.display = 'inline-block';
+    document.getElementById('logoutBtn').style.display = 'none';
   }
 }
 
-function updateAdminUI(){
-  document.getElementById('adminBadge').style.display = me.isAdmin ? 'inline-block' : 'none';
-  document.getElementById('adminBtn').style.display = me.isAdmin ? 'none' : 'inline-block';
-  document.getElementById('exitAdminBtn').style.display = me.isAdmin ? 'inline-block' : 'none';
-}
-
-// 管理员开关（密码在服务端校验，不写在前端）
-document.getElementById('adminBtn').onclick = async function(){
-  const pwd = prompt('请输入管理员密码：');
-  if(pwd === null) return;
-  try{
-    await api('/api/auth/admin',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({password:pwd, action:'on'})
-    });
-    me.isAdmin = true; updateAdminUI(); loadMoments();
-    alert('管理员模式已开启，可以删除所有人的内容');
-  }catch(e){ alert('开启失败：'+e.message); }
-};
-document.getElementById('exitAdminBtn').onclick = async function(){
-  try{
-    await api('/api/auth/admin',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'off'})
-    });
-    me.isAdmin = false; updateAdminUI(); loadMoments();
-    alert('已退出管理员模式');
-  }catch(e){ alert('操作失败：'+e.message); }
+document.getElementById('loginBtn').onclick = function(){
+  location.href = '/login.html';
 };
 
 document.getElementById('logoutBtn').onclick = async function(){
   if(!confirm('确定退出登录？')) return;
   await fetch('/api/auth/logout',{method:'POST'}).catch(()=>{});
-  location.href = '/login.html';
+  location.href = '/friends.html';
 };
 
-// 加载全部动态
+// 加载全部动态（游客也能看）
 async function loadMoments(){
   const wrap = document.getElementById('listWrap');
   const seq = ++loadSeq;
@@ -148,7 +133,7 @@ async function loadMoments(){
     const list = await api('/api/moments');
     if(seq !== loadSeq) return;
     if(!list || list.length === 0){
-      wrap.innerHTML = '<div class="empty">还没有动态，快来发布第一条！</div>';
+      wrap.innerHTML = '<div class="empty">还没有动态</div>';
       return;
     }
     let html = '';
@@ -162,22 +147,22 @@ async function loadMoments(){
       try{ comments = await api(`/api/comment?moment_id=${m.id}`) || []; }catch(e){ console.warn('评论加载失败', e); }
       if(seq !== loadSeq) return;
 
-      // 删除按钮：管理员 或 作者本人（用登录用户的 id 判断，刷新也不会变）
-      const canDelMoment = me.isAdmin || m.user_id === me.id;
+      // 删除按钮：登录后的管理员 或 作者本人
+      const canDelMoment = !!me && (me.isAdmin || m.user_id === me.id);
       const delMomentBtn = canDelMoment
         ? `<button class="btn btn-del del-moment-btn" data-mid="${m.id}">删除</button>`
         : '';
-      const mineMomentTag = (m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+      const mineMomentTag = (me && m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
 
       let commentHtml = '';
       for(const c of comments){
         const cid = c.id ?? c.comment_id ?? c.cid;
-        const teacherTag = me.isAdmin ? `<span class="tag-teacher">老师</span>` : '';
-        const canDelComment = me.isAdmin || c.user_id === me.id;
+        const teacherTag = c.nickname === '老师' ? `<span class="tag-teacher">老师</span>` : '';
+        const canDelComment = !!me && (me.isAdmin || (c.user_id != null && c.user_id === me.id));
         const delComBtn = canDelComment
           ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
           : '';
-        const mineTag = (c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+        const mineTag = (me && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
         commentHtml += `
           <div class="comment-item">
             <div><span class="c-nick">${teacherTag}${escapeHtml(c.nickname||'匿名')}${mineTag}</span>：${escapeHtml(c.content)}</div>
@@ -200,7 +185,7 @@ async function loadMoments(){
           </div>
           <div class="comment-wrap">
             <div class="comment-input-row">
-              <input type="text" class="com-text-input" placeholder="写评论...">
+              <input type="text" class="com-text-input" placeholder="${me ? '写评论...' : '登录后才能评论'}">
               <button class="btn com-submit-btn" data-mid="${m.id}">发送</button>
             </div>
             ${commentHtml}
@@ -213,6 +198,7 @@ async function loadMoments(){
     // 点赞
     document.querySelectorAll('.like-btn').forEach(el=>{
       el.onclick = async function(){
+        if(needLogin()) return;
         try{
           await api('/api/like',{
             method:'POST', headers:{'Content-Type':'application/json'},
@@ -226,6 +212,7 @@ async function loadMoments(){
     // 踩
     document.querySelectorAll('.dislike-btn').forEach(el=>{
       el.onclick = async function(){
+        if(needLogin()) return;
         try{
           await api('/api/dislike',{
             method:'POST', headers:{'Content-Type':'application/json'},
@@ -236,9 +223,10 @@ async function loadMoments(){
       };
     });
 
-    // 发评论（不再填昵称，用登录身份）
+    // 发评论（用登录身份）
     document.querySelectorAll('.com-submit-btn').forEach(btn=>{
       btn.onclick = async function(){
+        if(needLogin()) return;
         const mid = btn.dataset.mid;
         const row = btn.parentElement;
         const text = row.querySelector('.com-text-input').value.trim();
@@ -294,6 +282,7 @@ async function loadMoments(){
 
 // 发布动态（昵称由服务端取登录用户，前端不传）
 document.getElementById('pubBtn').onclick = async function(){
+  if(needLogin()) return;
   const txt = document.getElementById('momentText').value.trim();
   const btn = this;
   if(!txt){ alert('动态内容不能为空'); return; }
