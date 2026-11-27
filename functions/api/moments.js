@@ -8,10 +8,10 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequestPost({ env, request }) {
-  const { content } = await request.json();
+  const { nickname, content } = await request.json();
   await env.DB.prepare(
-    "INSERT INTO moments (content) VALUES (?)"
-  ).bind(content).run();
+    "INSERT INTO moments (nickname, content, created_at) VALUES (?, ?, datetime('now'))"
+  ).bind(nickname, content).run();
   return Response.json({ ok: true }, {
     headers: { "Access-Control-Allow-Origin": "*" }
   });
