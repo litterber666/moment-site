@@ -1,18 +1,18 @@
-export async function onRequestGet({ env, params }) {
-  const { id } = params;
+export async function onRequestGet({ env, request }) {
+  const url = new URL(request.url);
+  const moment_id = url.searchParams.get("moment_id");
   const { results } = await env.DB.prepare(
     "SELECT * FROM moment_comments WHERE moment_id = ? ORDER BY created_at ASC"
-  ).bind(id).all();
+  ).bind(moment_id).all();
   return Response.json(results, {
     headers: { "Access-Control-Allow-Origin": "*" }
   });
 }
 
 export async function onRequestPost({ env, request }) {
-  const body = await request.json();
-  const { moment_id, nickname, content } = body;
+  const { moment_id, nickname, content } = await request.json();
   await env.DB.prepare(
-    "INSERT INTO moment_comments (moment_id, nickname, content) VALUES (?, ?, ?)"
+    "INSERT INTO moment_comments (moment_id, nickname, content, created_at) VALUES (?, ?, ?, datetime('now'))"
   ).bind(moment_id, nickname, content).run();
   return Response.json({ ok: true }, {
     headers: { "Access-Control-Allow-Origin": "*" }
