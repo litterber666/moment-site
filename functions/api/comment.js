@@ -19,7 +19,6 @@ export async function onRequestPost({ env, request }) {
   });
 }
 
-// ✅ 这里函数名必须是 onRequestDelete，不能少字母！
 export async function onRequestDelete({ env, request }) {
   const body = await request.json();
   const id = body.id;
