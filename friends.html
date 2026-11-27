@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>班级朋友圈</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#f3f4f6;font-family:Microsoft Yahei,sans-serif;padding:16px;max-width:720px;margin:0 auto;}
+.back-home{margin-bottom:16px;}
+.back-home a{color:#2563eb;text-decoration:none;}
+.user-bar{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 4px #00000012;font-size:14px;}
+.user-name{font-weight:bold;color:#111;}
+.user-actions{display:flex;gap:8px;align-items:center;}
+.link-btn{background:none;border:none;color:#2563eb;cursor:pointer;font-size:13px;padding:4px;}
+.link-btn.warn{color:#f59e0b;}
+.link-btn.gray{color:#888;}
+.badge-admin{background:#10b981;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin-left:6px;}
+.box{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #00000012;}
+.form-item{margin-bottom:12px;}
+input,textarea{width:100%;border:1px solid #ddd;border-radius:6px;padding:10px;font-size:14px;outline:none;}
+textarea{min-height:90px;resize:vertical;}
+.btn{background:#2563eb;color:#fff;border:none;border-radius:6px;padding:9px 16px;cursor:pointer;}
+.btn:disabled{background:#94a3b8;}
+.btn-del{background:#ef4444;padding:4px 8px;font-size:12px;margin-left:8px;}
+
+.moment-card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #00000010;}
+.moment-author{font-weight:bold;color:#111;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;}
+.moment-time{font-size:12px;color:#888;margin-bottom:8px;}
+.moment-content{font-size:15px;line-height:1.6;margin-bottom:10px;}
+.operate-bar{display:flex;gap:16px;font-size:14px;color:#555;margin-bottom:12px;}
+.like-btn{cursor:pointer;user-select:none;}
+.like-btn.active{color:#ef4444;}
+.dislike-btn{cursor:pointer;user-select:none;}
+.dislike-btn.active{color:#2563eb;}
+
+.comment-wrap{border-top:1px solid #eee;padding-top:10px;}
+.comment-input-row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
+.comment-input-row input{flex:1;margin:0;min-width:100px;}
+.comment-item{font-size:13px;padding:6px 0;border-bottom:#f1f1f1 1px solid;display:flex;align-items:center;justify-content:space-between;}
+.c-nick{color:#2563eb;font-weight:500;}
+.tag-teacher{background:#2563eb;color:#fff;font-size:11px;padding:1px 4px;border-radius:3px;margin-right:4px;}
+.mine-tag{background:#f1f5f9;color:#888;font-size:11px;padding:1px 4px;border-radius:3px;margin-left:4px;}
+.empty{text-align:center;color:#999;padding:30px 0;}
+</style>
+</head>
+<body>
+<div class="back-home">
+  <a href="/index.html">← 返回首页</a>
+</div>
+
+<div class="user-bar" id="userBar" style="display:none;">
+  <div class="user-name">👤 <span id="showNick"></span><span class="badge-admin" id="adminBadge" style="display:none;">管理员</span></div>
+  <div class="user-actions">
+    <button class="link-btn warn" id="adminBtn">管理员</button>
+    <button class="link-btn gray" id="exitAdminBtn" style="display:none;">退出管理</button>
+    <button class="link-btn" id="logoutBtn">退出登录</button>
+  </div>
+</div>
+
+<div class="box" id="pubBox" style="display:none;">
+  <h3 style="margin-bottom:12px;">📢 发布新动态</h3>
+  <div class="form-item">
+    <textarea id="momentText" placeholder="写下你的动态..."></textarea>
+  </div>
+  <button class="btn" id="pubBtn">发布动态</button>
+</div>
+
+<div id="listWrap">
+  <div class="empty">动态加载中...</div>
+</div>
+
+<script>
+const escapeHtml = str=>{const d=document.createElement('div');d.textContent=str==null?'':String(str);return d.innerHTML;};
+
+let me = null;          // 当前登录用户 {id, username, nickname, isAdmin}
+let loadSeq = 0;        // 防止旧的加载结果覆盖新列表
+
+// 统一请求封装
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* 空响应 */ }
+  if (!res.ok || (data && data.ok === false)) {
+    throw new Error((data && data.error) || ('请求失败：HTTP ' + res.status));
+  }
+  return data;
+}
+
+// 先取登录状态，未登录直接跳转登录页
+async function init(){
+  try{
+    const d = await fetch('/api/auth/me').then(r => r.json());
+    if(!d.ok || !d.user){ location.href = '/login.html'; return; }
+    me = d.user;
+    document.getElementById('showNick').textContent = me.nickname;
+    document.getElementById('userBar').style.display = 'flex';
+    document.getElementById('pubBox').style.display = 'block';
+    updateAdminUI();
+    loadMoments();
+  }catch(e){
+    location.href = '/login.html';
+  }
+}
+
+function updateAdminUI(){
+  document.getElementById('adminBadge').style.display = me.isAdmin ? 'inline-block' : 'none';
+  document.getElementById('adminBtn').style.display = me.isAdmin ? 'none' : 'inline-block';
+  document.getElementById('exitAdminBtn').style.display = me.isAdmin ? 'inline-block' : 'none';
+}
+
+// 管理员开关（密码在服务端校验，不写在前端）
+document.getElementById('adminBtn').onclick = async function(){
+  const pwd = prompt('请输入管理员密码：');
+  if(pwd === null) return;
+  try{
+    await api('/api/auth/admin',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password:pwd, action:'on'})
+    });
+    me.isAdmin = true; updateAdminUI(); loadMoments();
+    alert('管理员模式已开启，可以删除所有人的内容');
+  }catch(e){ alert('开启失败：'+e.message); }
+};
+document.getElementById('exitAdminBtn').onclick = async function(){
+  try{
+    await api('/api/auth/admin',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'off'})
+    });
+    me.isAdmin = false; updateAdminUI(); loadMoments();
+    alert('已退出管理员模式');
+  }catch(e){ alert('操作失败：'+e.message); }
+};
+
+document.getElementById('logoutBtn').onclick = async function(){
+  if(!confirm('确定退出登录？')) return;
+  await fetch('/api/auth/logout',{method:'POST'}).catch(()=>{});
+  location.href = '/login.html';
+};
+
+// 加载全部动态
+async function loadMoments(){
+  const wrap = document.getElementById('listWrap');
+  const seq = ++loadSeq;
+  wrap.innerHTML = '<div class="empty">加载中...</div>';
+  try{
+    const list = await api('/api/moments');
+    if(seq !== loadSeq) return;
+    if(!list || list.length === 0){
+      wrap.innerHTML = '<div class="empty">还没有动态，快来发布第一条！</div>';
+      return;
+    }
+    let html = '';
+
+    for(const m of list){
+      let likes = { count: 0, hasLiked: false };
+      let dislikes = { count: 0, hasDisliked: false };
+      let comments = [];
+      try{ likes = await api(`/api/like?moment_id=${m.id}`) || likes; }catch(e){ console.warn('点赞加载失败', e); }
+      try{ dislikes = await api(`/api/dislike?moment_id=${m.id}`) || dislikes; }catch(e){ console.warn('踩加载失败', e); }
+      try{ comments = await api(`/api/comment?moment_id=${m.id}`) || []; }catch(e){ console.warn('评论加载失败', e); }
+      if(seq !== loadSeq) return;
+
+      // 删除按钮：管理员 或 作者本人（用登录用户的 id 判断，刷新也不会变）
+      const canDelMoment = me.isAdmin || m.user_id === me.id;
+      const delMomentBtn = canDelMoment
+        ? `<button class="btn btn-del del-moment-btn" data-mid="${m.id}">删除</button>`
+        : '';
+      const mineMomentTag = (m.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+
+      let commentHtml = '';
+      for(const c of comments){
+        const cid = c.id ?? c.comment_id ?? c.cid;
+        const teacherTag = me.isAdmin ? `<span class="tag-teacher">老师</span>` : '';
+        const canDelComment = me.isAdmin || c.user_id === me.id;
+        const delComBtn = canDelComment
+          ? `<button class="btn btn-del del-comment-btn" data-cid="${escapeHtml(String(cid ?? ''))}">删除</button>`
+          : '';
+        const mineTag = (c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
+        commentHtml += `
+          <div class="comment-item">
+            <div><span class="c-nick">${teacherTag}${escapeHtml(c.nickname||'匿名')}${mineTag}</span>：${escapeHtml(c.content)}</div>
+            ${delComBtn}
+          </div>`;
+      }
+
+      html += `
+        <div class="moment-card" data-mid="${m.id}">
+          <div class="moment-author">
+            <span>${escapeHtml(m.nickname||'匿名')}${mineMomentTag}</span>
+            ${delMomentBtn}
+          </div>
+          <div class="moment-time">${new Date(String(m.created_at).replace(' ','T') + 'Z').toLocaleString('zh-CN',{hour12:false})}</div>
+          <div class="moment-content">${escapeHtml(m.content)}</div>
+          <div class="operate-bar">
+            <span class="like-btn ${likes.hasLiked?'active':''}" data-mid="${m.id}">❤️ ${likes.count||0}</span>
+            <span class="dislike-btn ${dislikes.hasDisliked?'active':''}" data-mid="${m.id}">👎 ${dislikes.count||0}</span>
+            <span>💬 ${comments.length||0}</span>
+          </div>
+          <div class="comment-wrap">
+            <div class="comment-input-row">
+              <input type="text" class="com-text-input" placeholder="写评论...">
+              <button class="btn com-submit-btn" data-mid="${m.id}">发送</button>
+            </div>
+            ${commentHtml}
+          </div>
+        </div>`;
+    }
+    if(seq !== loadSeq) return;
+    wrap.innerHTML = html;
+
+    // 点赞
+    document.querySelectorAll('.like-btn').forEach(el=>{
+      el.onclick = async function(){
+        try{
+          await api('/api/like',{
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({moment_id:el.dataset.mid})
+          });
+          loadMoments();
+        }catch(e){ alert('点赞失败：'+e.message); }
+      };
+    });
+
+    // 踩
+    document.querySelectorAll('.dislike-btn').forEach(el=>{
+      el.onclick = async function(){
+        try{
+          await api('/api/dislike',{
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({moment_id:el.dataset.mid})
+          });
+          loadMoments();
+        }catch(e){ alert('踩失败：'+e.message); }
+      };
+    });
+
+    // 发评论（不再填昵称，用登录身份）
+    document.querySelectorAll('.com-submit-btn').forEach(btn=>{
+      btn.onclick = async function(){
+        const mid = btn.dataset.mid;
+        const row = btn.parentElement;
+        const text = row.querySelector('.com-text-input').value.trim();
+        if(!text){ alert('评论不能为空'); return; }
+        btn.disabled = true;
+        try{
+          await api('/api/comment',{
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({moment_id:mid, content:text})
+          });
+          loadMoments();
+        }catch(e){ alert('评论失败：'+e.message); btn.disabled = false; }
+      };
+    });
+
+    // 删除动态
+    document.querySelectorAll('.del-moment-btn').forEach(btn=>{
+      btn.onclick = async function(){
+        if(!confirm('确定删除这条动态？下面的评论、点赞、踩都会一起删除！')) return;
+        btn.disabled = true;
+        try{
+          await api('/api/moments',{
+            method:'DELETE', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({id:btn.dataset.mid})
+          });
+          await loadMoments();
+          alert('动态已删除');
+        }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
+      };
+    });
+
+    // 删除评论
+    document.querySelectorAll('.del-comment-btn').forEach(btn=>{
+      btn.onclick = async function(){
+        if(!confirm('确定删除这条评论？')) return;
+        btn.disabled = true;
+        try{
+          await api('/api/comment',{
+            method:'DELETE', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({id:btn.dataset.cid})
+          });
+          await loadMoments();
+          alert('评论已删除');
+        }catch(e){ alert('删除失败：'+e.message); btn.disabled = false; }
+      };
+    });
+
+  }catch(e){
+    wrap.innerHTML = '<div class="empty">加载失败，请刷新页面</div>';
+    console.error(e);
+  }
+}
+
+// 发布动态（昵称由服务端取登录用户，前端不传）
+document.getElementById('pubBtn').onclick = async function(){
+  const txt = document.getElementById('momentText').value.trim();
+  const btn = this;
+  if(!txt){ alert('动态内容不能为空'); return; }
+  btn.disabled = true; btn.textContent = '发布中...';
+  try{
+    await api('/api/moments',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({content:txt})
+    });
+    document.getElementById('momentText').value = '';
+    loadMoments();
+  }catch(e){ alert('发布失败：'+e.message); }
+  finally{ btn.disabled = false; btn.textContent = '发布动态'; }
+};
+
+init();
+</script>
+</body>
+</html>
