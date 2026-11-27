@@ -1,7 +1,7 @@
 export async function onRequestGet({ env, request }) {
   const url = new URL(request.url);
   const moment_id = url.searchParams.get("moment_id");
-  const { results } = await env.DB.prepare(
+  const results = await env.DB.prepare(
     "SELECT * FROM moment_comments WHERE moment_id = ? ORDER BY created_at ASC"
   ).bind(moment_id).all();
   return Response.json(results, {
