@@ -37,7 +37,8 @@ textarea{min-height:90px;resize:vertical;}
 .comment-input-row input{flex:1;margin:0;min-width:100px;}
 .comment-item{font-size:13px;padding:6px 0;border-bottom:#f1f1f1 1px solid;display:flex;align-items:center;justify-content:space-between;}
 .c-nick{color:#2563eb;font-weight:500;}
-.tag-teacher{background:#2563eb;color:#fff;font-size:11px;padding:1px 4px;border-radius:3px;margin-right:4px;}
+/* 老师（管理员）评论：字体、字号、字重、背景、正文等与学生完全一致，仅昵称文字改为红色 */
+.comment-item.is-teacher .c-nick{color:#dc2626;}
 .mine-tag{background:#f1f5f9;color:#888;font-size:11px;padding:1px 4px;border-radius:3px;margin-left:4px;}
 .empty{text-align:center;color:#999;padding:30px 0;}
 .link-btn.admin{color:#10b981;}
@@ -244,7 +245,9 @@ function renderMoments(){
     let commentHtml = '';
     for(const c of comments){
       const cid = c.id ?? c.comment_id ?? c.cid;
-      const teacherTag = c.nickname === '老师' ? `<span class="tag-teacher">老师</span>` : '';
+      // 老师（管理员）评论只让昵称变红，其余排版与学生完全一样
+      // 老师账号昵称固定为「老师」，同时兼容后端返回 is_admin 的情况
+      const isTeacher = !!(c.is_admin || c.nickname === '老师');
       // 旧评论没有 user_id，登录后允许清理；新评论按作者或管理员判断
       const canDelComment = !!me && (me.isAdmin || c.user_id == null || c.user_id === me.id);
       const delComBtn = canDelComment
@@ -253,8 +256,8 @@ function renderMoments(){
       const mineTag = (me && c.user_id != null && c.user_id === me.id) ? `<span class="mine-tag">我</span>` : '';
       const showNick = c.nickname || '同学';
       commentHtml += `
-        <div class="comment-item">
-          <div><span class="c-nick">${teacherTag}${escapeHtml(showNick)}${mineTag}</span>：${escapeHtml(c.content)}</div>
+        <div class="comment-item${isTeacher ? ' is-teacher' : ''}">
+          <div><span class="c-nick">${escapeHtml(showNick)}${mineTag}</span>：${escapeHtml(c.content)}</div>
           ${delComBtn}
         </div>`;
     }
@@ -341,7 +344,7 @@ function renderMoments(){
         const m = allMoments.find(x => String(x.id) === String(mid));
         if(m){
           if(!m.comments) m.comments = [];
-          m.comments.push({ id:'tmp_'+Date.now(), moment_id:m.id, user_id:me.id, nickname:me.nickname, content:text });
+          m.comments.push({ id:'tmp_'+Date.now(), moment_id:m.id, user_id:me.id, nickname:me.nickname, is_admin:me.isAdmin?1:0, content:text });
         }
         renderMoments();
       }catch(e){ alert('评论失败：'+e.message); btn.disabled = false; }
