@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>梁老师免U盘保存文件实验</title>
+<title>五年级文件保存</title>
 <link rel="stylesheet" href="assets/style.css">
 <style>
 .modal-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;padding:20px;}
@@ -17,7 +17,7 @@
 </head>
 <body>
 <div class="container">
-<div class="head">梁老师免U盘保存文件实验（点击下方链接跳转，如遇地址1失效点地址2）</div>
+<div class="head">五年级文件保存（点击跳转）</div>
 <div class="visit-stat" style="text-align:center;font-size:14px;color:#666;padding:10px 12px;">
 今日访问次数：<span id="dbTodayCount">加载中...</span> 次
 <span style="margin:0 8px;color:#ccc;">｜</span>
@@ -44,21 +44,15 @@ https://t3.znas.cn/5HMzngtYMJf</a>
 </div>
 <div class="item">
 <span class="folder">💬</span>
-<a href="/friends.html" target="_blank">留言墙：点击打开 （大更新）</a>
+<a href="/friends.html" target="_blank">留言墙：点击打开</a>
 </div>
 <!-- 图片放在最底部，不遮挡任何文字 -->
 <img src="assets/images/school.jpg" alt="校园活动" style="width:100%;display:block;border-radius:0 0 16px 16px;">
 </div>
 
 <!-- 更新提示弹窗 -->
-<div class="modal-mask" id="updateModal">
-  <div class="modal-box">
-    <div class="modal-title">本次无更新</div>
-    <div class="modal-text"> </div>
-    <button class="modal-btn" id="modalOkBtn">知道了</button>
-  </div>
-</div>
 
+  
 <script>
 // 北京时间时钟（UTC+8），每秒刷新
 function padZero(n) { return n < 10 ? '0' + n : '' + n; }
